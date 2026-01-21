@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { useTasks, useCategories, useTaskStatistics } from './hooks/useTasks';
+import { useTasks, useTaskStatistics, useCategories } from './hooks/useTasksQuery';
 import './App.css';
 
 function App() {
   const [userId] = useState(1);
-  const { tasks, pagination, loading, error, filter, setFilter, createTask, updateTask, deleteTask, refreshTasks } = useTasks(userId);
-  const { categories } = useCategories(userId);
-  const { statistics, refreshStatistics } = useTaskStatistics(userId);
+  const [filters, setFilters] = useState({});
+  const { tasks, pagination, isLoading, error, createTask, updateTask, deleteTask, isCreating } = useTasks(userId, filters);
+  const { data: statistics } = useTaskStatistics(userId);
+  const { data: categories } = useCategories(userId);
 
   const [showForm, setShowForm] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -15,34 +16,41 @@ function App() {
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    const success = await createTask({
-      title: newTaskTitle,
-      description: newTaskDescription,
-      userId,
-      priority: 1,
-    });
-    if (success) {
+    try {
+      await createTask({
+        title: newTaskTitle,
+        description: newTaskDescription,
+        userId,
+        priority: 1,
+      });
       setNewTaskTitle('');
       setNewTaskDescription('');
       setShowForm(false);
-      refreshStatistics();
+    } catch (err) {
+      console.error('Failed to create task:', err);
     }
   };
 
   const handleToggleComplete = async (taskId: number, isCompleted: boolean) => {
-    await updateTask(taskId, { isCompleted: !isCompleted });
-    refreshStatistics();
+    try {
+      await updateTask(taskId, { isCompleted: !isCompleted });
+    } catch (err) {
+      console.error('Failed to update task:', err);
+    }
   };
 
   const handleDeleteTask = async (taskId: number) => {
     if (window.confirm('Delete this task?')) {
-      await deleteTask(taskId);
-      refreshStatistics();
+      try {
+        await deleteTask(taskId);
+      } catch (err) {
+        console.error('Failed to delete task:', err);
+      }
     }
   };
 
   const handleSearch = () => {
-    setFilter({ ...filter, searchTerm, page: 1 });
+    setFilters({ ...filters, searchTerm, page: 1 });
   };
 
   return (
@@ -68,11 +76,8 @@ function App() {
           )}
 
           <div className="actions-bar">
-            <button onClick={() => setShowForm(!showForm)} className="primary-button">
+            <button onClick={() => setShowForm(!showForm)} className="primary-button" disabled={isCreating}>
               {showForm ? '✕ Cancel' : '+ New Task'}
-            </button>
-            <button onClick={() => { refreshTasks(); refreshStatistics(); }} className="secondary-button">
-              ↻ Refresh
             </button>
           </div>
 
@@ -107,10 +112,10 @@ function App() {
             <button onClick={handleSearch}>Search</button>
           </div>
 
-          {loading ? (
+          {isLoading ? (
             <div className="loading">Loading tasks...</div>
           ) : error ? (
-            <div className="error">{error}</div>
+            <div className="error">{error.toString()}</div>
           ) : tasks.length === 0 ? (
             <div className="empty">No tasks found. Create your first task!</div>
           ) : (

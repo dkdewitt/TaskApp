@@ -2,6 +2,7 @@ using FluentValidation;
 using FluentValidation.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 using TaskManagementAPI.Data;
+using TaskManagementAPI.Middleware;
 using TaskManagementAPI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,9 +14,10 @@ builder.Services.AddControllers();
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
-// Configure EF Core with In-Memory database
+// Configure EF Core with SQLite database
 builder.Services.AddDbContext<TaskManagementContext>(options =>
-    options.UseInMemoryDatabase("TaskManagementDb"));
+    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") 
+        ?? "Data Source=taskmanagement.db"));
 
 // Register services
 builder.Services.AddScoped<ITaskService, TaskService>();
@@ -48,14 +50,16 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-// Initialize database with seed data
+// Initialize database with migrations and seed data
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<TaskManagementContext>();
-    context.Database.EnsureCreated();
+    context.Database.Migrate();
 }
 
 // Configure the HTTP request pipeline
+app.UseMiddleware<ExceptionHandlerMiddleware>();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
